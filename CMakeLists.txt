@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 4.4)
+
+project(craftd LANGUAGES C)
+
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+add_executable(craftd
+        src/main.c
+        src/helpers/print.c
+)
+
+target_include_directories(craftd PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
