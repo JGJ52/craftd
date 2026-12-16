@@ -159,6 +159,11 @@ int main() {
                     if (!read_varint(content, size, &offset, &intent)) goto disconnected;
 
                     state = intent;
+                    break;
+                }
+                case 0x01: {
+                    send_packet(client, 0x01, content + offset, 8);
+                    break;
                 }
             }
         }
