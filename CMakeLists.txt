@@ -9,6 +9,7 @@ add_executable(craftd
         src/main.c
         src/helpers/print.c
         src/helpers/minecraft.c
+        src/helpers/json.c
 )
 
 target_include_directories(craftd PRIVATE

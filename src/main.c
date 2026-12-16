@@ -10,6 +10,14 @@
 
 #include "print.h"
 #include "minecraft.h"
+#include "json.h"
+
+enum ConnectionState {
+    STATE_HANDSHAKING,
+    STATE_STATUS,
+    STATE_LOGIN,
+    STATE_PLAY
+};
 
 int main() {
     print("Starting craftd");
@@ -38,6 +46,8 @@ int main() {
         host = "::";
     }
 
+    constexpr int yes = 1;
+    setsockopt(socketD, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     constexpr int no = 0;
     setsockopt(socketD, IPPROTO_IPV6, IPV6_V6ONLY, &no, sizeof(no));
     struct sockaddr_in6 server = {0};
@@ -68,6 +78,10 @@ int main() {
 
     while (true) {
         const int client = accept(socketD, nullptr, nullptr);
+        enum ConnectionState state = STATE_HANDSHAKING;
+        int32_t protocolVersion = 0, addrLen = 0, intent = 0;
+        char serverAddress[256] = {0};
+        uint16_t serverPort;
 
         if (client == -1) {
             print("Accept failed");
@@ -108,25 +122,43 @@ int main() {
 
             switch (packetId) {
                 case 0x00: {
-                    int32_t protocolVersion = 0, addrLen = 0, intent = 0;
+                    if (state == STATE_STATUS) {
+                        char json[512];
+                        const int jsonLen = formatJSON(json, sizeof(json),
+                            "'version':{'name':'1.8-26.3', 'protocol':%d},"
+                            "'players':{'max':1,'online':0,'sample':[]},"
+                            "'description':{'text':'craftd'}",
+                        protocolVersion);
+                        if (jsonLen < 0) goto disconnected;
+
+                        uint8_t payload[520];
+                        offset = 0;
+                        if (!write_varint(payload,sizeof(payload), &offset, jsonLen)) goto disconnected;
+
+                        memcpy(payload + offset, json, (size_t) jsonLen);
+                        offset += jsonLen;
+
+                        if (!send_packet(client, 0x00, payload, (size_t) offset)) goto disconnected;
+
+                        break;
+                    }
                     if (
                         !read_varint(content, size, &offset, &protocolVersion) ||
                         !read_varint(content, size, &offset, &addrLen) || addrLen < 0 || addrLen > 255
-                    ) break;
-                    if (offset + addrLen + sizeof(uint16_t) > size) break;
+                    ) goto disconnected;
+                    if (offset + addrLen + sizeof(uint16_t) > size) goto disconnected;
 
-                    char serverAddress[256] = {0};
                     memcpy(serverAddress, content + offset, addrLen);
                     offset += addrLen;
 
                     uint16_t rawPort;
                     memcpy(&rawPort, content + offset, sizeof(rawPort));
-                    const uint16_t serverPort = ntohs(rawPort);
+                    serverPort = ntohs(rawPort);
                     offset += sizeof(rawPort);
 
-                    if (!read_varint(content, size, &offset, &intent)) break;
+                    if (!read_varint(content, size, &offset, &intent)) goto disconnected;
 
-                    print("%d %s %d %d", protocolVersion, serverAddress, serverPort, intent);
+                    state = intent;
                 }
             }
         }
