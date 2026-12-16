@@ -8,6 +8,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_executable(craftd
         src/main.c
         src/helpers/print.c
+        src/helpers/minecraft.c
 )
 
 target_include_directories(craftd PRIVATE

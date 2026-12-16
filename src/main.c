@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "print.h"
+#include "minecraft.h"
 
 int main() {
     print("Starting craftd");
@@ -73,6 +74,64 @@ int main() {
             continue;
         }
 
+        while (true) {
+            uint8_t packet[5];
+            const ssize_t received = recv(client, packet, sizeof(packet), 0);
+
+            if (received <= 0) break;
+
+            ssize_t offset = 0;
+            int32_t size = 0;
+            if (!read_varint(packet, received, &offset, &size)) continue;
+            if (size < 0 || size > 2097152) break;
+
+            const ssize_t remaining = received - offset; // how much is left in this read from the contents of the packet
+            if (remaining > size) break;
+
+            uint8_t content[size];
+            size_t contentReceived = (size_t) remaining;
+
+            if (contentReceived > 0) memcpy(content, packet + offset, contentReceived);
+
+            while (contentReceived < (size_t) size) {
+                const ssize_t n = recv(client, content + contentReceived, (size_t) size - contentReceived, 0);
+
+                if (n <= 0) goto disconnected;
+
+                contentReceived += (size_t) n;
+            }
+
+            offset = 0;
+            int32_t packetId = 0;
+
+            if (!read_varint(content, size, &offset, &packetId)) break;
+
+            switch (packetId) {
+                case 0x00: {
+                    int32_t protocolVersion = 0, addrLen = 0, intent = 0;
+                    if (
+                        !read_varint(content, size, &offset, &protocolVersion) ||
+                        !read_varint(content, size, &offset, &addrLen) || addrLen < 0 || addrLen > 255
+                    ) break;
+                    if (offset + addrLen + sizeof(uint16_t) > size) break;
+
+                    char serverAddress[256] = {0};
+                    memcpy(serverAddress, content + offset, addrLen);
+                    offset += addrLen;
+
+                    uint16_t rawPort;
+                    memcpy(&rawPort, content + offset, sizeof(rawPort));
+                    const uint16_t serverPort = ntohs(rawPort);
+                    offset += sizeof(rawPort);
+
+                    if (!read_varint(content, size, &offset, &intent)) break;
+
+                    print("%d %s %d %d", protocolVersion, serverAddress, serverPort, intent);
+                }
+            }
+        }
+
+        disconnected:
         close(client);
     }
 }
