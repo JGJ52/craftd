@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-int print(const char *format, ...) {
+int print(const char* format, ...) {
     va_list ap;
 
     va_start(ap, format);

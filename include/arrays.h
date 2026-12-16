@@ -3,6 +3,7 @@
 //
 
 #ifndef CRAFTD_ARRAYS_H
+#define CRAFTD_ARRAYS_H
 
 #define length(array) (sizeof(array) / sizeof(array[0]))
 #define isLast(array, index) (index + 1 == length(array))

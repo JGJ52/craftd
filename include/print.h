@@ -5,6 +5,6 @@
 #ifndef CRAFTD_PRINT_H
 #define CRAFTD_PRINT_H
 
-int print(const char *format, ...);
+int print(const char* format, ...);
 
 #endif //CRAFTD_PRINT_H
