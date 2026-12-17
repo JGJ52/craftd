@@ -84,14 +84,17 @@ int main() {
             print("Accept failed");
             continue;
         }
-    setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
+        setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
 
         enum ConnectionState state = STATE_HANDSHAKING;
         int32_t protocolVersion = 0, addrLen = 0, intent = 0;
         char serverAddress[256] = {0};
         uint16_t serverPort;
+        uint8_t* content = nullptr;
 
         while (true) {
+            free(content);
+            content = nullptr;
             uint8_t packet[5];
             const ssize_t received = recv(client, packet, sizeof(packet), 0);
 
@@ -99,13 +102,14 @@ int main() {
 
             ssize_t offset = 0;
             int32_t size = 0;
-            if (!read_varint(packet, received, &offset, &size)) continue;
-            if (size < 0 || size > 2097152) break;
+            if (!read_varint(packet, received, &offset, &size)) break;
+            if (size <= 0 || size > 2097152) break;
 
             const ssize_t remaining = received - offset; // how much is left in this read from the contents of the packet
             if (remaining > size) break;
 
-            uint8_t content[size];
+            content = malloc(size);
+            if (!content) break;
             size_t contentReceived = (size_t) remaining;
 
             if (contentReceived > 0) memcpy(content, packet + offset, contentReceived);
@@ -165,7 +169,7 @@ int main() {
                     break;
                 }
                 case PING: {
-                    send_packet(client, 0x01, content + offset, sizeof(content) - offset);
+                    send_packet(client, 0x01, content + offset, size - offset);
                     break;
                 }
                 default:
@@ -174,6 +178,7 @@ int main() {
         }
 
         disconnected:
+        free(content);
         close(client);
     }
 }
