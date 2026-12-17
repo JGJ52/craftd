@@ -15,3 +15,6 @@ add_executable(craftd
 target_include_directories(craftd PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+find_library(UUID_LIBRARY uuid REQUIRED)
+target_link_libraries(craftd PRIVATE ${UUID_LIBRARY})

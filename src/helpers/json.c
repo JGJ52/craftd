@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-int formatJSON(char *json, size_t max_len, const char *fmt, ...) {
+int format_json(char *json, size_t max_len, const char *fmt, ...) {
     if (max_len < 3) return -1;
 
     json[0] = '{';

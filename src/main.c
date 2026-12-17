@@ -8,6 +8,7 @@
 #include <arpa/inet.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <uuid/uuid.h>
 
 #include "print.h"
 #include "minecraft.h"
@@ -92,6 +93,9 @@ int main() {
         uint16_t serverPort;
         uint8_t* content = nullptr;
 
+        uuid_t uuid;
+        char name[17];
+
         while (true) {
             free(content);
             content = nullptr;
@@ -129,47 +133,76 @@ int main() {
 
             switch (packetId) {
                 case HANDSHAKE: {
-                    if (state == STATE_STATUS) {
-                        char json[512];
-                        const int jsonLen = formatJSON(json, sizeof(json),
-                            "'version':{'name':'1.8-26.3', 'protocol':%d},"
-                            "'players':{'max':1,'online':0,'sample':[]},"
-                            "'description':{'text':'craftd'}",
-                        protocolVersion);
-                        if (jsonLen < 0) goto disconnected;
+                    switch (state) {
+                        case STATE_STATUS: {
+                            char json[512];
+                            const int jsonLen = format_json(json, sizeof(json),
+                                "'version':{'name':'1.8-26.3', 'protocol':%d},"
+                                "'players':{'max':1,'online':0,'sample':[]},"
+                                "'description':{'text':'craftd'}",
+                            protocolVersion);
+                            if (jsonLen < 0) goto disconnected;
 
-                        uint8_t payload[520];
-                        offset = 0;
-                        if (!write_varint(payload,sizeof(payload), &offset, jsonLen)) goto disconnected;
+                            uint8_t payload[520];
+                            offset = 0;
+                            if (!write_varint(payload,sizeof(payload), &offset, jsonLen)) goto disconnected;
 
-                        memcpy(payload + offset, json, (size_t) jsonLen);
-                        offset += jsonLen;
+                            memcpy(payload + offset, json, (size_t) jsonLen);
+                            offset += jsonLen;
 
-                        if (!send_packet(client, 0x00, payload, (size_t) offset)) goto disconnected;
+                            if (!send_packet(client, 0x00, payload, (size_t) offset)) goto disconnected;
+                            break;
+                        }
+                        case STATE_LOGIN: {
+                            int32_t nameLen;
+                            read_varint(content, size, &offset, &nameLen);
+                            memcpy(name, content + offset, nameLen);
+                            name[nameLen] = '\0';
+                            offset += nameLen;
 
-                        break;
+                            memcpy(uuid, content + offset, 16);
+                            offset += 16;
+
+                            char uuidS[37];
+                            uuid_unparse(uuid, uuidS);
+
+                            print("%s %s", name, uuidS);
+                        }
+                        default: {
+                            if (
+                                !read_varint(content, size, &offset, &protocolVersion) ||
+                                !read_varint(content, size, &offset, &addrLen) || addrLen < 0 || addrLen > 255
+                            ) goto disconnected;
+                            if (offset + addrLen + sizeof(uint16_t) > size) goto disconnected;
+
+                            memcpy(serverAddress, content + offset, addrLen);
+                            offset += addrLen;
+
+                            uint16_t rawPort;
+                            memcpy(&rawPort, content + offset, sizeof(rawPort));
+                            serverPort = ntohs(rawPort);
+                            offset += sizeof(rawPort);
+
+                            if (!read_varint(content, size, &offset, &intent)) goto disconnected;
+
+                            state = intent;
+                            break;
+                        }
                     }
-                    if (
-                        !read_varint(content, size, &offset, &protocolVersion) ||
-                        !read_varint(content, size, &offset, &addrLen) || addrLen < 0 || addrLen > 255
-                    ) goto disconnected;
-                    if (offset + addrLen + sizeof(uint16_t) > size) goto disconnected;
-
-                    memcpy(serverAddress, content + offset, addrLen);
-                    offset += addrLen;
-
-                    uint16_t rawPort;
-                    memcpy(&rawPort, content + offset, sizeof(rawPort));
-                    serverPort = ntohs(rawPort);
-                    offset += sizeof(rawPort);
-
-                    if (!read_varint(content, size, &offset, &intent)) goto disconnected;
-
-                    state = intent;
                     break;
                 }
                 case PING: {
-                    send_packet(client, 0x01, content + offset, size - offset);
+                    switch (state) {
+                        case STATE_STATUS: {
+                            send_packet(client, 0x01, content + offset, size - offset);
+                            break;
+                        }
+                        case STATE_LOGIN: {
+                            // enc res
+                        }
+                        default:
+                            break;
+                    }
                     break;
                 }
                 default:

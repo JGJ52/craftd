@@ -5,6 +5,6 @@
 #ifndef CRAFTD_JSON_H
 #define CRAFTD_JSON_H
 
-int formatJSON(char *json, size_t max_len, const char *fmt, ...);
+int format_json(char *json, size_t max_len, const char *fmt, ...);
 
 #endif //CRAFTD_JSON_H
