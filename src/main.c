@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -11,6 +12,7 @@
 #include "print.h"
 #include "minecraft.h"
 #include "json.h"
+#include "packetid.h"
 
 enum ConnectionState {
     STATE_HANDSHAKING,
@@ -78,15 +80,16 @@ int main() {
 
     while (true) {
         const int client = accept(socketD, nullptr, nullptr);
-        enum ConnectionState state = STATE_HANDSHAKING;
-        int32_t protocolVersion = 0, addrLen = 0, intent = 0;
-        char serverAddress[256] = {0};
-        uint16_t serverPort;
-
         if (client == -1) {
             print("Accept failed");
             continue;
         }
+    setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes));
+
+        enum ConnectionState state = STATE_HANDSHAKING;
+        int32_t protocolVersion = 0, addrLen = 0, intent = 0;
+        char serverAddress[256] = {0};
+        uint16_t serverPort;
 
         while (true) {
             uint8_t packet[5];
@@ -121,7 +124,7 @@ int main() {
             if (!read_varint(content, size, &offset, &packetId)) break;
 
             switch (packetId) {
-                case 0x00: {
+                case HANDSHAKE: {
                     if (state == STATE_STATUS) {
                         char json[512];
                         const int jsonLen = formatJSON(json, sizeof(json),
@@ -161,10 +164,12 @@ int main() {
                     state = intent;
                     break;
                 }
-                case 0x01: {
-                    send_packet(client, 0x01, content + offset, 8);
+                case PING: {
+                    send_packet(client, 0x01, content + offset, sizeof(content) - offset);
                     break;
                 }
+                default:
+                    break;
             }
         }
 
