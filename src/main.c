@@ -8,12 +8,15 @@
 #include <arpa/inet.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <openssl/types.h>
 #include <uuid/uuid.h>
+#include <openssl/rand.h>
 
 #include "print.h"
 #include "minecraft.h"
 #include "json.h"
 #include "packetid.h"
+#include "rsa.h"
 
 enum ConnectionState {
     STATE_HANDSHAKING,
@@ -24,6 +27,13 @@ enum ConnectionState {
 
 int main() {
     print("Starting craftd");
+
+    EVP_PKEY *key = rsa_generate_key(2048);
+    if (key == nullptr) {
+        print("Key generation failed");
+        return 1;
+    }
+
     const int socketD = socket(AF_INET6, SOCK_STREAM, 0);
     if (socketD == -1) {
         print("Creating socket failed");
@@ -92,6 +102,7 @@ int main() {
         char serverAddress[256] = {0};
         uint16_t serverPort;
         uint8_t* content = nullptr;
+        unsigned char* pubkey = nullptr;
 
         uuid_t uuid;
         char name[17];
@@ -166,7 +177,38 @@ int main() {
                             char uuidS[37];
                             uuid_unparse(uuid, uuidS);
 
-                            print("%s %s", name, uuidS);
+                            size_t pubkeyLen = 0;
+
+                            if (rsa_pubkey_der(key, &pubkey, &pubkeyLen)) {
+                                uint8_t payload[360];
+                                offset = 0;
+
+                                constexpr char serverId[] = "";
+                                memcpy(payload + offset, serverId, sizeof(serverId));
+                                offset += sizeof(serverId);
+
+                                if (!write_varint(payload,sizeof(payload), &offset, (int32_t) pubkeyLen)) goto disconnected;
+                                memcpy(payload + offset, pubkey, pubkeyLen);
+                                offset += (int32_t) pubkeyLen;
+
+                                uint8_t verifyToken[4];
+                                if (RAND_bytes(verifyToken, sizeof(verifyToken)) != 1) goto disconnected;
+
+                                if (!write_varint(payload, sizeof(payload), &offset, sizeof(verifyToken))) goto disconnected;
+                                memcpy(payload + offset, verifyToken, sizeof(verifyToken));
+                                offset += sizeof(verifyToken);
+
+                                if (protocolVersion >= 766) {
+                                    payload[offset++] = 1;
+                                }
+
+                                if (!send_packet(client, 0x01, payload, (size_t) offset)) goto disconnected;
+
+                                free(pubkey);
+                                pubkey = nullptr;
+                            } else goto disconnected;
+
+                            break;
                         }
                         default: {
                             if (
@@ -210,8 +252,10 @@ int main() {
             }
         }
 
-        disconnected:
-        free(content);
-        close(client);
+        disconnected: {
+            free(content);
+            free(pubkey);
+            close(client);
+        }
     }
 }
