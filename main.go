@@ -1,0 +1,28 @@
+package main
+
+import (
+	"log/slog"
+	"net"
+)
+
+func main() {
+	addr := net.JoinHostPort(
+		getEnv("CRAFTD_HOST", "::"),
+		getEnv("CRAFTD_PORT", "25565"),
+	)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		panic(err)
+	}
+	defer ln.Close()
+	slog.Info("craftd bound on " + addr)
+
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			continue
+		}
+
+		go listen(conn)
+	}
+}

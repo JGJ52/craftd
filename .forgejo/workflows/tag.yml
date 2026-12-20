@@ -6,56 +6,50 @@ on:
       - 'v*'
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - runner: c
-            arch: x86_64
-          - runner: c-arm
-            arch: aarch64
-
-    runs-on: ${{ matrix.runner }}
+  release:
+    runs-on: go
 
     steps:
       - name: checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: download dependencies
+        run: go mod download
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: govulncheck
+        run: govulncheck ./...
+
+      - name: gosec
+        run: gosec ./...
+
+      - name: gitleaks
+        run: gitleaks git --redact --verbose .
+
+      - name: test
+        run: go test ./...
 
       - name: build
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release
-
-          cmake --build build --parallel
-
-      - name: package
-        run: |
           mkdir -p dist/release
-          install -D build/craftd "dist/release/craftd-linux-${{ matrix.arch }}"
 
-      - name: upload artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: craftd-${{ matrix.arch }}
-          path: dist/release/*
+          for arch in amd64 arm64; do
+            case "$arch" in
+              amd64) name=x86_64 ;;
+              arm64) name=aarch64 ;;
+            esac
 
-  release:
-    runs-on: docker
-    needs: build
-
-    steps:
-      - name: download artifacts
-        uses: actions/download-artifact@v3
-        with:
-          pattern: craftd-*
-          path: dist/release
-          merge-multiple: true
-
-      - name: prepare release
-        run: |
-          mv dist/release/craftd-x86_64/* dist/release/
-          mv dist/release/craftd-aarch64/* dist/release/
-          rmdir dist/release/craftd-x86_64 dist/release/craftd-aarch64
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 \
+              go build \
+                -trimpath \
+                -ldflags="-s -w" \
+                -o "dist/release/craftd-linux-$name" \
+                .
+          done
 
       - name: release
         uses: https://code.forgejo.org/actions/forgejo-release@v2
@@ -63,19 +57,3 @@ jobs:
           direction: upload
           release-dir: dist/release
           token: ${{ secrets.GIT_TOKEN }}
-
-      - name: remove artifacts
-        env:
-          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
-        run: |
-          for name in craftd-x86_64 craftd-aarch64; do
-            artifacts=$(curl -fsS \
-              -H "Authorization: token $GIT_TOKEN" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name")
-
-            echo "$artifacts" | jq -r '.[].id' | while read -r id; do
-              curl -fsS -X DELETE \
-                -H "Authorization: token $GIT_TOKEN" \
-                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
-            done
-          done

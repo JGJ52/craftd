@@ -1,11 +1,2 @@
-/.cmake/
 /.idea/
-/Testing/
-/CMakeFiles/
-/cmake-build-*/
-/cmake_install.cmake
-/CMakeCache.txt
-/Makefile
-/build.ninja
-/compile_commands.json
 /craftd

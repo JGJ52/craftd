@@ -1,0 +1,35 @@
+name: Test Push
+
+on:
+  push:
+    branches:
+      - '**'
+
+jobs:
+  test:
+    runs-on: go
+
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v4
+
+      - name: download dependencies
+        run: go mod download
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: govulncheck
+        run: govulncheck ./...
+
+      - name: gosec
+        run: gosec ./...
+
+      - name: gitleaks
+        run: gitleaks git --redact --verbose .
+
+      - name: test
+        run: go test ./...
+
+      - name: build
+        run: go build ./...
