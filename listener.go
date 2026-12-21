@@ -47,7 +47,7 @@ func listen(conn net.Conn) {
 
 		offset := 0
 		size, _, err := readVarInt(sizeBytes[:n], &offset)
-		if handleError(conn, err) || size < 0 {
+		if handleError(conn, err) || size < 0 || size > 2*1024*1024 {
 			return
 		}
 
