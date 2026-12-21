@@ -98,6 +98,7 @@ func handle(id int32, packet []byte, conn net.Conn, player *Player) (hasErr bool
 						handleError(conn, fmt.Errorf("payload too large"))
 						return
 					}
+					// #nosec G115 -- it fits
 					writeVarInt(int32(len(data)), &payload, &offset)
 					payload = append(payload, data...)
 

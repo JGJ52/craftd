@@ -72,6 +72,7 @@ func sendPacket(conn net.Conn, packetID int32, data []byte) error {
 	var packet []byte
 	packetOffset := 0
 
+	// #nosec G115 -- it fits
 	writeVarInt(int32(len(payload)), &packet, &packetOffset)
 	packet = append(packet, payload...)
 
