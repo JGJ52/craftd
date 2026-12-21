@@ -2,9 +2,10 @@ package main
 
 import (
 	"errors"
+	"net"
 )
 
-func writeVarInt(inputValue int32) (varint [5]byte, n int) {
+func writeVarInt(inputValue int32, payload *[]byte, offset *int) {
 	// #nosec G115 -- intentional
 	value := uint32(inputValue)
 
@@ -16,23 +17,28 @@ func writeVarInt(inputValue int32) (varint [5]byte, n int) {
 			temp |= 0b10000000
 		}
 
-		varint[n] = temp
-		n++
+		*payload = append(*payload, temp)
+		*offset++
 
 		if value == 0 {
 			break
 		}
 	}
-
-	return
 }
 
 func readVarInt(buffer []byte, offset *int) (result int32, remaining []byte, err error) {
-	for i := *offset; i < len(buffer) && i-*offset < 5; i++ {
+	start := *offset
+
+	for i := start; i < len(buffer) && i-start < 5; i++ {
 		readByte := buffer[i]
 
+		if i-start == 4 && readByte&0b11110000 != 0 {
+			err = errors.New("varint too big")
+			return
+		}
+
 		value := int32(readByte & 0b01111111)
-		result |= value << (7 * (i - *offset))
+		result |= value << (7 * (i - start))
 
 		*offset++
 
@@ -49,4 +55,29 @@ func readVarInt(buffer []byte, offset *int) (result int32, remaining []byte, err
 	}
 
 	return
+}
+
+func sendPacket(conn net.Conn, packetID int32, data []byte) error {
+	var payload []byte
+	offset := 0
+
+	writeVarInt(packetID, &payload, &offset)
+
+	packetLen := int32(offset + len(data))
+
+	var packet []byte
+	packetOffset := 0
+
+	writeVarInt(packetLen, &packet, &packetOffset)
+	packet = append(packet, payload...)
+	packet = append(packet, data...)
+
+	for len(packet) > 0 {
+		n, err := conn.Write(packet)
+		if err != nil {
+			return err
+		}
+		packet = packet[n:]
+	}
+	return nil
 }

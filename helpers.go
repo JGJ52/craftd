@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"log/slog"
 	"net"
 	"os"
 )
@@ -13,8 +15,16 @@ func getEnv(key, fallback string) string {
 }
 
 func closeConn(conn net.Conn) {
-	err := conn.Close()
-	if err != nil {
+	if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 		panic(err)
 	}
+}
+
+func handleError(conn net.Conn, err error) bool {
+	if err != nil {
+		closeConn(conn)
+		slog.Debug(err.Error())
+		return true
+	}
+	return false
 }

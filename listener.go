@@ -33,15 +33,13 @@ func listen(conn net.Conn) {
 		var sizeBytes [5]byte
 
 		n, err := io.ReadFull(conn, sizeBytes[:1])
-		if err != nil {
-			closeConn(conn)
+		if handleError(conn, err) {
 			return
 		}
 
 		for sizeBytes[n-1]&0b10000000 != 0 && n < 5 {
 			_, err = io.ReadFull(conn, sizeBytes[n:n+1])
-			if err != nil {
-				closeConn(conn)
+			if handleError(conn, err) {
 				return
 			}
 			n++
@@ -49,25 +47,24 @@ func listen(conn net.Conn) {
 
 		offset := 0
 		size, _, err := readVarInt(sizeBytes[:n], &offset)
-		if err != nil || size < 0 {
-			closeConn(conn)
+		if handleError(conn, err) || size < 0 {
 			return
 		}
 
 		packet := make([]byte, int(size))
 		_, err = io.ReadFull(conn, packet)
-		if err != nil {
-			closeConn(conn)
+		if handleError(conn, err) {
 			return
 		}
 
 		offset = 0
 		id, _, err := readVarInt(packet, &offset)
-		if err != nil {
-			closeConn(conn)
+		if handleError(conn, err) {
 			return
 		}
 
-		handle(id, packet[offset:], conn, &player)
+		if handle(id, packet[offset:], conn, &player) {
+			return
+		}
 	}
 }
