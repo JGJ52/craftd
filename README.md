@@ -6,4 +6,4 @@
 
 ## Mirrors
 [![Forgejo](https://img.shields.io/badge/Forgejo-git.jgj52.dev-f54927)](https://git.jgj52.dev/JGJ52/craftd)
-[![GitHub](https://img.shields.io/badge/GitHub-github.com-181717)](https://github.com/JGJ52/craftdi)
+[![GitHub](https://img.shields.io/badge/GitHub-github.com-181717)](https://github.com/JGJ52/craftd)
