@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"net"
 )
 
@@ -62,22 +63,28 @@ func sendPacket(conn net.Conn, packetID int32, data []byte) error {
 	offset := 0
 
 	writeVarInt(packetID, &payload, &offset)
+	payload = append(payload, data...)
 
-	packetLen := int32(offset + len(data))
+	if len(payload) > 2*1024*1024 {
+		return errors.New("packet too large")
+	}
 
 	var packet []byte
 	packetOffset := 0
 
-	writeVarInt(packetLen, &packet, &packetOffset)
+	writeVarInt(int32(len(payload)), &packet, &packetOffset)
 	packet = append(packet, payload...)
-	packet = append(packet, data...)
 
 	for len(packet) > 0 {
 		n, err := conn.Write(packet)
 		if err != nil {
 			return err
 		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
 		packet = packet[n:]
 	}
+
 	return nil
 }

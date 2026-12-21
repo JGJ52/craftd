@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/binary"
 	"encoding/json/v2"
+	"fmt"
+	"math"
 	"net"
 )
 
@@ -90,6 +92,10 @@ func handle(id int32, packet []byte, conn net.Conn, player *Player) (hasErr bool
 
 					data, err := json.Marshal(&response)
 					if handleError(conn, err) {
+						return
+					}
+					if len(data) > math.MaxInt32 {
+						handleError(conn, fmt.Errorf("payload too large"))
 						return
 					}
 					writeVarInt(int32(len(data)), &payload, &offset)
