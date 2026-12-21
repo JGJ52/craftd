@@ -1,9 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/url"
+	"time"
 )
 
 func writeVarInt(inputValue int32, payload *[]byte, offset *int) {
@@ -58,7 +63,7 @@ func readVarInt(buffer []byte, offset *int) (result int32, remaining []byte, err
 	return
 }
 
-func sendPacket(conn net.Conn, packetID int32, data []byte) error {
+func sendPacket(conn *net.Conn, packetID int32, data []byte) error {
 	var payload []byte
 	offset := 0
 
@@ -76,8 +81,9 @@ func sendPacket(conn net.Conn, packetID int32, data []byte) error {
 	writeVarInt(int32(len(payload)), &packet, &packetOffset)
 	packet = append(packet, payload...)
 
+	c := *conn
 	for len(packet) > 0 {
-		n, err := conn.Write(packet)
+		n, err := c.Write(packet)
 		if err != nil {
 			return err
 		}
@@ -88,4 +94,48 @@ func sendPacket(conn net.Conn, packetID int32, data []byte) error {
 	}
 
 	return nil
+}
+
+type MojangProfile struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Properties []struct {
+		Name      string `json:"name"`
+		Value     string `json:"value"`
+		Signature string `json:"signature"`
+	} `json:"properties"`
+}
+
+func hasJoined(username, serverHash string) (*MojangProfile, error) {
+	params := url.Values{}
+	params.Set("username", username)
+	params.Set("serverId", serverHash)
+
+	req, err := http.NewRequest(http.MethodGet, "https://sessionserver.mojang.com/session/minecraft/hasJoined?"+params.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNoContent {
+		return nil, nil
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("session server said %d", resp.StatusCode)
+	}
+
+	var profile MojangProfile
+	if err := json.NewDecoder(resp.Body).Decode(&profile); err != nil {
+		return nil, err
+	}
+
+	return &profile, nil
 }
