@@ -61,6 +61,14 @@ func writeValue(value []byte, payload *[]byte, offset *int) {
 	if len(*payload)+len(value) > 2*1024*1024 {
 		panic("writing too many bytes")
 	}
+	*payload = append(*payload, value...)
+	*offset += len(value)
+}
+
+func writeValueAndSize(value []byte, payload *[]byte, offset *int) {
+	if len(*payload)+len(value) > 2*1024*1024 {
+		panic("writing too many bytes")
+	}
 	// #nosec G115 -- it fits
 	writeVarInt(int32(len(value)), payload, offset)
 	*payload = append(*payload, value...)

@@ -7,17 +7,20 @@ import (
 	"encoding/binary"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"math"
 	"math/big"
 	"net"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const (
-	HANDSHAKE     = 0x00
-	PING          = 0x01
-	LOGIN_SUCCESS = 0x02
+	HANDSHAKE          = 0x00
+	PING               = 0x01
+	LOGIN_SUCCESS      = 0x02
+	LOGIN_ACKNOWLEDGED = 0x03
 )
 
 type status struct {
@@ -76,10 +79,11 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 				}
 			case Status:
 				{
+					protoVer := min(max(player.ProtocolVersion, 768), 777)
 					response := status{
 						Version: version{
-							Name:     "1.21.9-26.4",
-							Protocol: player.ProtocolVersion,
+							Name:     "1.21.2-26.3",
+							Protocol: protoVer,
 						},
 						Players: players{
 							Max:    1,
@@ -102,7 +106,7 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 						handleError(conn, fmt.Errorf("payload too large"))
 						return
 					}
-					writeValue(data, &payload, &offset)
+					writeValueAndSize(data, &payload, &offset)
 
 					if handleError(conn, sendPacket(conn, HANDSHAKE, payload)) {
 						return
@@ -110,6 +114,10 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 				}
 			case Login:
 				{
+					if player.ProtocolVersion < 768 || player.ProtocolVersion > 777 {
+						closeConn(conn)
+						return
+					}
 					offset := 0
 
 					name, err := readValueAndSize(packet, &offset)
@@ -140,13 +148,13 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 					if handleError(conn, err) {
 						return
 					}
-					writeValue(player.PublicKeyDER, &payload, &offset)
+					writeValueAndSize(player.PublicKeyDER, &payload, &offset)
 
 					player.VerifyToken, err = generateVerifyToken()
 					if handleError(conn, err) {
 						return
 					}
-					writeValue(player.VerifyToken, &payload, &offset)
+					writeValueAndSize(player.VerifyToken, &payload, &offset)
 
 					if player.ProtocolVersion >= 766 {
 						payload = append(payload, byte(1))
@@ -238,7 +246,7 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 					payload = append(payload, player.UUID[:]...)
 					offset += len(player.UUID)
 
-					writeValue([]byte(player.Name), &payload, &offset)
+					writeValueAndSize([]byte(player.Name), &payload, &offset)
 
 					propertiesLen := len(profile.Properties)
 					if propertiesLen > math.MaxInt32 {
@@ -248,19 +256,21 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 					writeVarInt(int32(propertiesLen), &payload, &offset)
 
 					for _, property := range profile.Properties {
-						writeValue([]byte(property.Name), &payload, &offset)
-						writeValue([]byte(property.Value), &payload, &offset)
+						writeValueAndSize([]byte(property.Name), &payload, &offset)
+						writeValueAndSize([]byte(property.Value), &payload, &offset)
 
 						if property.Signature != "" {
 							payload = append(payload, 1)
-							writeValue([]byte(property.Signature), &payload, &offset)
+							writeValueAndSize([]byte(property.Signature), &payload, &offset)
 						} else {
 							payload = append(payload, 0)
 						}
 					}
 
-					sessionID := uuid.New()
-					payload = append(payload, sessionID[:]...)
+					if player.ProtocolVersion >= 776 {
+						sessionID := uuid.New()
+						payload = append(payload, sessionID[:]...)
+					}
 
 					if handleError(conn, sendPacket(conn, LOGIN_SUCCESS, payload)) {
 						return
@@ -268,6 +278,23 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 				}
 			default:
 			}
+		}
+	case LOGIN_ACKNOWLEDGED:
+		{
+			if player.State != Login {
+				closeConn(conn)
+				return
+			}
+
+			player.State = Configuration
+
+			if handleError(conn, sendPacket(conn, LOGIN_SUCCESS, config.Disconnect(*player))) {
+				return
+			}
+			_ = (*conn).SetReadDeadline(time.Now().Add(2 * time.Second))
+			_, _ = io.Copy(io.Discard, *conn)
+			closeConn(conn)
+			return
 		}
 	}
 	return false

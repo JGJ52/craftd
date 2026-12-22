@@ -15,6 +15,7 @@ const (
 	Status
 	Login
 	Play
+	Configuration
 )
 
 type Player struct {
