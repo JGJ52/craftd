@@ -1,4 +1,4 @@
-package main
+package craftd
 
 import (
 	"log/slog"
@@ -37,14 +37,7 @@ func Init(conf Config) {
 func main() {
 	Init(Config{
 		Disconnect: func(player Player) []byte {
-			return []byte{
-				0x0a,
-				0x08, 0x00, 0x04,
-				't', 'e', 'x', 't',
-				0x00, 0x08,
-				'i', 't', ' ', 'w', 'o', 'r', 'k', 's',
-				0x00,
-			}
+			return TextNBT("it works")
 		},
 	})
 }

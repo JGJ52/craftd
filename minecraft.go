@@ -1,4 +1,4 @@
-package main
+package craftd
 
 import (
 	"encoding/json"

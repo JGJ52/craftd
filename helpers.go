@@ -1,9 +1,11 @@
-package main
+package craftd
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 )
@@ -73,4 +75,14 @@ func writeValueAndSize(value []byte, payload *[]byte, offset *int) {
 	writeVarInt(int32(len(value)), payload, offset)
 	*payload = append(*payload, value...)
 	*offset += len(value)
+}
+
+func TextNBT(s string) []byte {
+	sLen := len(s)
+	if sLen > math.MaxUint16 {
+		panic("text too long for NBT string")
+	}
+	b := []byte{0x08}
+	b = binary.BigEndian.AppendUint16(b, uint16(sLen))
+	return append(b, s...)
 }

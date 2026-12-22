@@ -1,4 +1,4 @@
-package main
+package craftd
 
 import (
 	// #nosec G505 -- minecraft uses this
