@@ -1,6 +1,7 @@
 package main
 
 import (
+	// #nosec G505 -- minecraft uses this
 	"crypto/sha1"
 	"crypto/subtle"
 	"encoding/binary"
@@ -56,11 +57,11 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 					}
 					player.ProtocolVersion = protoVer
 
-					addrLen, _, err := readVarInt(packet, &offset)
-					if handleError(conn, err) || verifyLen(conn, addrLen, packet, offset) {
+					addr, err := readValueAndSize(packet, &offset)
+					if handleError(conn, err) {
 						return
 					}
-					player.ServerAddress = string(readValue(packet, &offset, addrLen))
+					player.ServerAddress = string(addr)
 
 					if verifyLen(conn, 2, packet, offset) {
 						return
@@ -111,11 +112,11 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 				{
 					offset := 0
 
-					nameLen, _, err := readVarInt(packet, &offset)
-					if handleError(conn, err) || verifyLen(conn, nameLen, packet, offset) {
+					name, err := readValueAndSize(packet, &offset)
+					if handleError(conn, err) {
 						return
 					}
-					player.Name = string(readValue(packet, &offset, nameLen))
+					player.Name = string(name)
 
 					if verifyLen(conn, 16, packet, offset) {
 						return
@@ -171,17 +172,15 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 				{
 					offset := 0
 
-					secretLen, _, err := readVarInt(packet, &offset)
-					if handleError(conn, err) || verifyLen(conn, secretLen, packet, offset) {
+					secretE, err := readValueAndSize(packet, &offset)
+					if handleError(conn, err) {
 						return
 					}
-					secretE := readValue(packet, &offset, secretLen)
 
-					tokenLen, _, err := readVarInt(packet, &offset)
-					if handleError(conn, err) || verifyLen(conn, tokenLen, packet, offset) {
+					tokenE, err := readValueAndSize(packet, &offset)
+					if handleError(conn, err) {
 						return
 					}
-					tokenE := readValue(packet, &offset, tokenLen)
 
 					secret, err := decryptRSA(player.PrivateKey, secretE, 16)
 					if handleError(conn, err) {
@@ -203,6 +202,7 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 
 					*conn = encryptedConn
 
+					// #nosec G401 -- minecraft uses this
 					hash := sha1.New()
 					hash.Write([]byte(""))
 					hash.Write(secret)
@@ -240,7 +240,12 @@ func handle(id int32, packet []byte, conn *net.Conn, player *Player) (hasErr boo
 
 					writeValue([]byte(player.Name), &payload, &offset)
 
-					writeVarInt(int32(len(profile.Properties)), &payload, &offset)
+					propertiesLen := len(profile.Properties)
+					if propertiesLen > math.MaxInt32 {
+						closeConn(conn)
+						return
+					}
+					writeVarInt(int32(propertiesLen), &payload, &offset)
 
 					for _, property := range profile.Properties {
 						writeValue([]byte(property.Name), &payload, &offset)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -44,7 +45,23 @@ func readValue(packet []byte, offset *int, length int32) (read []byte) {
 	return
 }
 
+func readValueAndSize(packet []byte, offset *int) ([]byte, error) {
+	length, _, err := readVarInt(packet, offset)
+	if err != nil {
+		return nil, err
+	}
+
+	if length < 0 || int(length) > len(packet)-*offset {
+		return nil, io.EOF
+	}
+	return readValue(packet, offset, length), nil
+}
+
 func writeValue(value []byte, payload *[]byte, offset *int) {
+	if len(*payload)+len(value) > 2*1024*1024 {
+		panic("writing too many bytes")
+	}
+	// #nosec G115 -- it fits
 	writeVarInt(int32(len(value)), payload, offset)
 	*payload = append(*payload, value...)
 	*offset += len(value)
